@@ -92,11 +92,11 @@ if (missingEnv.length > 0) {
       cert: fs.readFileSync(process.env.SSL_CERT_PATH)
     };
 
-    https.createServer(httpsOptions, app).listen(PORT, () => {
+    https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => {
       console.log(`HTTPS server running on port ${PORT}`);
     });
   } else {  
-    app.listen(PORT, () => {
+    app.listen(PORT, '0.0.0.0', () => {
       console.log(`HTTP server running on port ${PORT}`);
     });
   }
