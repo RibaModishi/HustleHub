@@ -1,0 +1,7 @@
+node_modules
+.env
+.env.*
+certs
+npm-debug.log
+*.md
+person2-ci-commands.txt
