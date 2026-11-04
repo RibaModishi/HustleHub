@@ -1,6 +1,6 @@
 # HustleHub+
 
-HustleHub+ is a MERN freelance marketplace for clients and freelancers. Part 2 connects the React client to the Express API and MongoDB: users can register and sign in, freelancers publish gigs, clients book them, and income is tracked.
+HustleHub+ is a MERN freelance marketplace for clients and freelancers [1]–[4]. Part 2 connects the React client to the Express API and MongoDB through Mongoose: users can register and sign in, freelancers publish gigs, clients book them, and income is tracked [2], [3], [5]. Part 3 adds a tax estimate on freelancer income, structured JSON logs shipped to Grafana Cloud Loki, per-account login lockout, and an API Docker image [13]–[19].
 
 ## Table of Contents
 
@@ -20,23 +20,28 @@ HustleHub+ is a MERN freelance marketplace for clients and freelancers. Part 2 c
   - [Frontend](#frontend)
   - [Backend API with Postman and Newman](#backend-api-with-postman-and-newman)
 - [Security notes](#security-notes)
+- [Part 3: tax, logging, lockout and Docker](#part-3-tax-logging-lockout-and-docker)
+- [References](#references)
 
 ## Video Demo
 [Watch the HustleHub+ demonstration video](https://www.youtube.com/watch?v=lKeUEDBZFq4)
 
 ## Features
 
-- Registration and login with bcrypt password hashing and JWT authentication.
+- Registration and login with bcrypt password hashing and JWT authentication [6]–[8], [23].
 - Client and freelancer roles; admin accounts are created through the seed configuration and cannot self-register.
 - Public gig browsing and freelancer-only gig creation, editing, and deletion. The API checks ownership before changes.
 - Client-only bookings, with booking and transaction records created together.
 - Role-aware booking lists and allowed status changes. Cancellations create a refund record.
-- Freelancer income totals calculated from payment and refund transactions.
-- Category-matched local artwork is assigned to new gigs and shown for older gigs without an image; freelancers can preview it while creating or editing a listing.
-- Input validation and trimming, safe JSON errors, Helmet security headers and CSP, and API, login, registration, and booking rate limits.
-- Responsive React interface, inline API error messages, session-scoped JWT storage, and automated frontend rendering/search tests.
+- Freelancer income totals calculated from payment and refund transactions, with an illustrative tax estimate on net income [13].
+- Category-matched local artwork is assigned to new gigs and shown for older gigs without an image; freelancers can preview it while creating or editing a listing [27].
+- Input validation and trimming, safe JSON errors, Helmet security headers and CSP, and API, login, registration, and booking rate limits [9]–[11].
+- Responsive React interface built with Vite, inline API error messages, session-scoped JWT storage, and automated frontend rendering/search tests [3], [12].
+- Structured JSON logs for login, bookings, transactions and errors, optionally pushed to Grafana Cloud Loki [14]–[16], [28].
+- Per-account login lockout after repeated failed passwords, in addition to per-IP rate limits [11], [17], [18].
+- API container image for Compose and CI [19].
 
-Payments are simulated. No card or bank details are collected. Tax estimates, Docker, CI/CD, monitoring, and extended security features are listed in the Part 3 assessment and are not implemented in this Part 2 build.
+Payments are simulated. No card or bank details are collected. The tax figure is an estimate, not tax advice [13].
 
 ## How the marketplace works
 
@@ -51,9 +56,9 @@ Payments are simulated. No card or bank details are collected. Tax estimates, Do
 
 ## Requirements
 
-- Node.js 20.19 or newer and npm.
-- A MongoDB Atlas database or another MongoDB replica set. Booking and transaction writes use a MongoDB transaction, which requires replica-set support; a standalone local MongoDB server is not sufficient.
-- The API's npm install includes Newman for the Postman collections.
+- Node.js 20.19 or newer and npm [4].
+- A MongoDB Atlas database or another MongoDB replica set. Booking and transaction writes use a MongoDB transaction, which requires replica-set support; a standalone local MongoDB server is not sufficient [1], [21].
+- The API's npm install includes Newman for the Postman collections [25], [26].
 
 ## Setup
 
@@ -65,7 +70,15 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Set `MONGO_URI` to your database connection string and `JWT_SECRET` to a private random secret of at least 32 bytes. Keep `.env` private and out of Git. Set `CLIENT_ORIGIN=http://localhost:5173` for local development.
+Set `MONGO_URI` to your database connection string and `JWT_SECRET` to a private random secret of at least 32 bytes. Keep `.env` private and out of Git [20]. Set `CLIENT_ORIGIN=http://localhost:5173` for local development.
+
+Optional Grafana Cloud Loki (leave empty in CI). Never commit the token [14], [15], [28]:
+
+```
+GRAFANA_LOKI_URL=https://<loki-host>/loki/api/v1/push
+GRAFANA_LOKI_USER=<numeric instance id>
+GRAFANA_LOKI_TOKEN=
+```
 
 For local HTTPS (recommended for the Part 1 security requirement), create a development certificate and use it in `.env`:
 
@@ -274,10 +287,91 @@ Category artwork mappings can be checked without a database using `npm run test:
 
 ## Security notes
 
-- Passwords are stored as bcrypt hashes; login errors do not reveal whether an email exists.
-- JWTs expire after the configured duration and are kept in browser session storage. They are sent only as Bearer headers and cleared on sign-out.
+- Passwords are stored as bcrypt hashes; login errors do not reveal whether an email exists [6], [23].
+- JWTs expire after the configured duration and are kept in browser session storage. They are sent only as Bearer headers and cleared on sign-out [7], [8], [24].
 - Validation accepts plain strings/numbers for relevant inputs, trims text, caps lengths, checks ObjectId values, and whitelists editable gig fields. The API does not render user text as HTML.
 - `verifyToken`, database-backed role checks, and reusable ownership rules protect sensitive actions and records.
-- Booking/payment creation and cancellation/refund creation use database transactions so related records stay consistent.
-- Helmet applies a restrictive CSP to the JSON API, along with anti-framing, referrer, and content-type headers. Rate limits cover the API generally and apply stricter thresholds to login, registration, and booking endpoints.
-- Secrets and certificates are environment/local files and must not be committed. HTTPS certificates created by `npm run certs` are self-signed development certificates, not production certificates.
+- Booking/payment creation and cancellation/refund creation use database transactions so related records stay consistent [21].
+- Helmet applies a restrictive CSP to the JSON API, along with anti-framing, referrer, and content-type headers [9], [10]. Rate limits cover the API generally and apply stricter thresholds to login, registration, and booking endpoints [11].
+- Five failed passwords on one account return HTTP 429 and lock that account for 15 minutes [17], [18].
+- Secrets and certificates are environment/local files and must not be committed [20]. HTTPS certificates created by `npm run certs` are self-signed development certificates, not production certificates.
+- CORS allows only the configured client origin [22].
+
+## Part 3: tax, logging, lockout and Docker
+
+`GET /api/transactions/income` (freelancer JWT) still returns `totalEarned`, `totalRefunded` and `netIncome`. It also returns `estimatedTax`, `takeHome`, `taxRate` and `taxDisclaimer`. The estimate is 18% of `max(0, netIncome)`, rounded to cents. That is an illustrative rate for the marketplace total, not a SARS assessment of a natural person [13].
+
+Login, booking, payment, refund, income and error events are written as one JSON line each. Passwords, JWTs and database URIs are redacted before a line is printed or shipped [16]. When `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` and `GRAFANA_LOKI_TOKEN` are set, the same line is POSTed to Grafana Loki with Basic authentication [14], [15], [28]. Labels are `app=hustlehub-api` and `type=<event>`. A Loki failure does not fail the HTTP request.
+
+Grafana Cloud Explore for `{app="hustlehub-api"}` (4 Nov. 2026), including `booking.created`, `transaction.payment`, `login.success` and the failed-login error line:
+
+![Grafana Explore query {app="hustlehub-api"}](HustleHub/docs/grafana/01-grafana-explore-query.png)
+
+![Grafana Cloud logs for booking and login events](HustleHub/docs/grafana/02-grafana-logs-booking-and-login.png)
+
+The API image is `HustleHub/api/Dockerfile` (Node 20, `npm ci --omit=dev`, health check on `/health`) [19]. From `HustleHub/api`:
+
+```powershell
+docker build -t hustlehub-api .
+npm run test:unit
+```
+
+Unit tests do not need Grafana credentials. Do not put Loki tokens in GitHub Actions.
+
+## References
+
+[1] MongoDB, Inc., "MongoDB Manual," MongoDB Documentation. [Online]. Available: https://www.mongodb.com/docs/manual/. [Accessed: 4 Nov. 2026].
+
+[2] OpenJS Foundation, "Express — Node.js web application framework," Express. [Online]. Available: https://expressjs.com/. [Accessed: 4 Nov. 2026].
+
+[3] Meta Platforms, Inc., "React," React Documentation. [Online]. Available: https://react.dev/. [Accessed: 4 Nov. 2026].
+
+[4] OpenJS Foundation, "Node.js documentation," Node.js. [Online]. Available: https://nodejs.org/docs/latest/api/. [Accessed: 4 Nov. 2026].
+
+[5] MongoDB, Inc., "Mongoose Guides," Mongoose. [Online]. Available: https://mongoosejs.com/docs/guide.html. [Accessed: 4 Nov. 2026].
+
+[6] S. Bakke et al., "bcrypt," npm. [Online]. Available: https://www.npmjs.com/package/bcrypt. [Accessed: 4 Nov. 2026].
+
+[7] M. Jones, J. Bradley, and N. Sakimura, "JSON Web Token (JWT)," RFC 7519, IETF, May 2015. [Online]. Available: https://www.rfc-editor.org/rfc/rfc7519. [Accessed: 4 Nov. 2026].
+
+[8] Auth0, "jsonwebtoken," GitHub. [Online]. Available: https://github.com/auth0/node-jsonwebtoken. [Accessed: 4 Nov. 2026].
+
+[9] A. Casasnovas et al., "Helmet," Helmet. [Online]. Available: https://helmetjs.github.io/. [Accessed: 4 Nov. 2026].
+
+[10] MDN contributors, "Content Security Policy (CSP)," MDN Web Docs. [Online]. Available: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP. [Accessed: 4 Nov. 2026].
+
+[11] N. Sooter et al., "express-rate-limit," express-rate-limit documentation. [Online]. Available: https://express-rate-limit.github.io/express-rate-limit/. [Accessed: 4 Nov. 2026].
+
+[12] VoidZero Inc., "Vite," Vite Documentation. [Online]. Available: https://vite.dev/guide/. [Accessed: 4 Nov. 2026].
+
+[13] South African Revenue Service, "Personal income tax," SARS. [Online]. Available: https://www.sars.gov.za/types-of-tax/personal-income-tax/. [Accessed: 4 Nov. 2026].
+
+[14] Grafana Labs, "Loki HTTP API," Grafana Loki documentation. [Online]. Available: https://grafana.com/docs/loki/latest/reference/loki-http-api/. [Accessed: 4 Nov. 2026].
+
+[15] Grafana Labs, "Grafana Cloud documentation," Grafana Cloud. [Online]. Available: https://grafana.com/docs/grafana-cloud/. [Accessed: 4 Nov. 2026].
+
+[16] OWASP Foundation, "Logging Cheat Sheet," OWASP Cheat Sheet Series. [Online]. Available: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html. [Accessed: 4 Nov. 2026].
+
+[17] OWASP Foundation, "Authentication Cheat Sheet," OWASP Cheat Sheet Series. [Online]. Available: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html. [Accessed: 4 Nov. 2026].
+
+[18] R. Fielding, Ed., "Additional HTTP Status Codes," RFC 6585, IETF, Apr. 2012. [Online]. Available: https://www.rfc-editor.org/rfc/rfc6585. [Accessed: 4 Nov. 2026].
+
+[19] Docker Inc., "Dockerfile reference," Docker Documentation. [Online]. Available: https://docs.docker.com/reference/dockerfile/. [Accessed: 4 Nov. 2026].
+
+[20] motdotla, "dotenv," GitHub. [Online]. Available: https://github.com/motdotla/dotenv. [Accessed: 4 Nov. 2026].
+
+[21] MongoDB, Inc., "Transactions," MongoDB Manual. [Online]. Available: https://www.mongodb.com/docs/manual/core/transactions/. [Accessed: 4 Nov. 2026].
+
+[22] Express.js, "cors," GitHub. [Online]. Available: https://github.com/expressjs/cors. [Accessed: 4 Nov. 2026].
+
+[23] OWASP Foundation, "Password Storage Cheat Sheet," OWASP Cheat Sheet Series. [Online]. Available: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html. [Accessed: 4 Nov. 2026].
+
+[24] MDN contributors, "Authorization," MDN Web Docs. [Online]. Available: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Authorization. [Accessed: 4 Nov. 2026].
+
+[25] Postman, Inc., "Newman," GitHub. [Online]. Available: https://github.com/postmanlabs/newman. [Accessed: 4 Nov. 2026].
+
+[26] Postman, Inc., "Postman API Platform," Postman. [Online]. Available: https://www.postman.com/. [Accessed: 4 Nov. 2026].
+
+[27] Unsplash, "Unsplash License," Unsplash. [Online]. Available: https://unsplash.com/license. [Accessed: 4 Nov. 2026].
+
+[28] J. Reschke, "The 'Basic' HTTP Authentication Scheme," RFC 7617, IETF, Sept. 2015. [Online]. Available: https://www.rfc-editor.org/rfc/rfc7617. [Accessed: 4 Nov. 2026].
