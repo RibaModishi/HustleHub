@@ -2,6 +2,13 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const { logEvent } = require('../utils/logger');
+const {
+  lockoutStatus,
+  nextFailedLoginState,
+  clearedLockState,
+  lockoutError
+} = require('../utils/accountLockout');
 
 const SALT_ROUNDS = 10;
 
@@ -57,13 +64,32 @@ const login = async (req, res) => {
   const normalizedEmail = email.toLowerCase();
   const user = await User.findOne({ email: normalizedEmail });
   if (!user) {
+    logEvent('login.failure', { reason: 'unknown_account' });
     throw new Error('Invalid email or password');
+  }
+
+  const lock = lockoutStatus(user);
+  if (lock.locked) {
+    logEvent('login.locked', { userId: user._id.toString() });
+    throw new Error(lockoutError(lock.retryAfterSeconds));
   }
 
   const match = await bcrypt.compare(password, user.passwordHash);
   if (!match) {
+    const next = nextFailedLoginState(user.failedLoginAttempts);
+    user.failedLoginAttempts = next.failedLoginAttempts;
+    user.lockUntil = next.lockUntil;
+    await user.save();
+    if (next.lockUntil) {
+      logEvent('login.locked', { userId: user._id.toString() });
+      throw new Error(lockoutError(Math.ceil((next.lockUntil.getTime() - Date.now()) / 1000)));
+    }
+    logEvent('login.failure', { reason: 'bad_password' });
     throw new Error('Invalid email or password');
   }
+
+  Object.assign(user, clearedLockState());
+  await user.save();
 
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT secret is not configured');
@@ -76,6 +102,7 @@ const login = async (req, res) => {
     { expiresIn: process.env.JWT_EXPIRES_IN || '1h'}
   );
 
+  logEvent('login.success', { userId: user._id.toString() });
   res.status(200).json({ token });
 };
 
