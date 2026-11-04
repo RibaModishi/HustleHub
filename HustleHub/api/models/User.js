@@ -24,6 +24,16 @@ const userSchema = new mongoose.Schema(
       enum: ['client', 'freelancer', 'admin'],
       default: 'client',
       required: true
+    },
+    // Account-level lockout after repeated failed passwords (see utils/accountLockout.js).
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    lockUntil: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }
