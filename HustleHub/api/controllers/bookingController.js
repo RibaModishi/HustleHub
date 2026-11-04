@@ -3,6 +3,7 @@ const Booking = require('../models/Booking');
 const Gig = require('../models/Gig');
 const Transaction = require('../models/Transaction');
 const { assertOwnership, ownershipFilter } = require('../utils/ownership');
+const { logEvent } = require('../utils/logger');
 
 const transactionsUnsupported = (err) =>
   /transaction numbers are only allowed on a replica set member or mongos|transactions are not supported/i.test(err.message || '');
@@ -68,6 +69,17 @@ const createBooking = async (req, res) => {
     if (!transactionsUnsupported(err)) throw err;
     result = await createRecords(null);
   }
+
+  logEvent('booking.created', {
+    bookingId: result.booking._id.toString(),
+    transactionId: result.transaction._id.toString(),
+    amount: result.booking.amount
+  });
+  logEvent('transaction.payment', {
+    transactionId: result.transaction._id.toString(),
+    bookingId: result.booking._id.toString(),
+    amount: result.transaction.amount
+  });
 
   res.status(201).json(result);
 };
@@ -137,6 +149,19 @@ const updateBookingStatus = async (req, res) => {
   } catch (err) {
     if (!transactionsUnsupported(err)) throw err;
     result = await updateRecords(null);
+  }
+
+  logEvent('booking.status_changed', {
+    bookingId: result.booking._id.toString(),
+    status: result.booking.status,
+    side
+  });
+  if (result.refund) {
+    logEvent('transaction.refund', {
+      transactionId: result.refund._id.toString(),
+      bookingId: result.booking._id.toString(),
+      amount: result.refund.amount
+    });
   }
 
   res.status(200).json(result);
