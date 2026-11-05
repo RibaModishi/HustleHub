@@ -33,6 +33,10 @@ const getMyIncome = async (req, res) => {
     estimatedTax: tax.estimatedTax,
     takeHome: tax.takeHome,
     taxRate: tax.taxRate,
+    taxYear: tax.taxYear,
+    statutoryTax: tax.statutoryTax,
+    primaryRebate: tax.primaryRebate,
+    taxThreshold: tax.taxThreshold,
     taxDisclaimer: tax.disclaimer,
     transactionCount: transactions.length,
     transactions
