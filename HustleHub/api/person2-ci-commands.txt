@@ -7,7 +7,7 @@ Unit tests (no MongoDB, no running server — use these in CI):
   npm ci
   npm run test:unit
 
-Expected: node:test reports all tests passed (tax estimate, account lockout, logger, category artwork).
+Expected: node:test reports all tests passed (tax estimate, account lockout, logger, refresh tokens, category artwork).
 
 Newman collections need a live API + Atlas, so do not run `npm test` / `npm run test:rbac` in CI unless you start the server and provide MONGO_URI.
 
@@ -39,10 +39,17 @@ Suggested Compose service name: api
 Suggested host port: 4000
 
 New income/tax JSON fields on GET /api/transactions/income (freelancer token):
-  estimatedTax, takeHome, taxRate, taxDisclaimer
+  estimatedTax, takeHome, taxRate, taxYear, statutoryTax, primaryRebate, taxThreshold, taxDisclaimer
   plus the existing totalEarned, totalRefunded, netIncome, transactionCount, transactions
-Formula: estimatedTax = round(max(0, netIncome) * 0.18, 2). This is an estimate, not tax advice.
+Formula: SARS 2026/2027 individual statutory brackets, minus the primary rebate (R17 820).
+  estimatedTax = max(0, statutoryTax(netIncome) - 17820). This is an estimate, not tax advice.
+  Demo-scale income below the R99 000 under-65 threshold therefore shows estimatedTax 0.
 
 Account lockout (on top of the existing per-IP login limiter):
   5 failed passwords on one account -> 429 "Account temporarily locked..." for 15 minutes.
   Successful login or expiry clears the lock.
+
+Refresh-token rotation (second extra security feature; rate limits and Helmet already counted in Part 2):
+  POST /api/auth/login returns { token, refreshToken }.
+  POST /api/auth/refresh rotates the refresh token (hashed, 7-day TTL). Reuse of an old token in the same family revokes the family (401).
+  POST /api/auth/logout (JWT) clears the stored refresh hash.
