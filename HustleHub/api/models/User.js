@@ -34,9 +34,24 @@ const userSchema = new mongoose.Schema(
     lockUntil: {
       type: Date,
       default: null
+    },
+    // Hashed rotating refresh token. The plaintext value is returned once on login/refresh.
+    refreshTokenHash: {
+      type: String,
+      default: null
+    },
+    refreshTokenFamily: {
+      type: String,
+      default: null
+    },
+    refreshTokenExpiresAt: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }
 );
+
+userSchema.index({ refreshTokenFamily: 1 }, { sparse: true });
 
 module.exports = mongoose.model('User', userSchema);

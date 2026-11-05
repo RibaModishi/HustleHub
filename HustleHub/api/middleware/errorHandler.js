@@ -9,7 +9,7 @@ const { logEvent } = require('../utils/logger');
 // specific rules come first so a broad pattern like /required/ can't claim them.
 const STATUS_RULES = [
   { test: /temporarily locked/i, status: 429 },
-  { test: /no token provided|invalid or expired token|account no longer exists/i, status: 401 },
+  { test: /no token provided|invalid or expired token|account no longer exists|invalid or expired refresh token|refresh token reused/i, status: 401 },
   { test: /invalid email or password/i, status: 401 },
   { test: /access denied|do not own|not part of this booking/i, status: 403 },
   { test: /already registered/i, status: 409 },

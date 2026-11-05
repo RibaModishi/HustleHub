@@ -9,8 +9,23 @@ const {
   clearedLockState,
   lockoutError
 } = require('../utils/accountLockout');
+const {
+  issueRefreshToken,
+  inspectPresentedRefresh,
+  clearedRefreshState,
+  refreshReuseError
+} = require('../utils/refreshTokens');
 
 const SALT_ROUNDS = 10;
+
+function signAccessToken(user) {
+  // Payload is only id and role so a stolen token does not expose name/email.
+  return jwt.sign(
+    { id: user._id.toString(), role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
+  );
+}
 
 // Admin is deliberately absent: admin accounts are seeded directly, never self-registered.
 const SELF_REGISTER_ROLES = ['client', 'freelancer'];
@@ -89,21 +104,64 @@ const login = async (req, res) => {
   }
 
   Object.assign(user, clearedLockState());
-  await user.save();
 
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT secret is not configured');
   }
 
-  // Payload is only id and role so a stolen token does not expose name/email.
-  const token = jwt.sign(
-    { id: user._id.toString(), role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '1h'}
-  );
+  const accessToken = signAccessToken(user);
+  const refresh = issueRefreshToken();
+  user.refreshTokenHash = refresh.hash;
+  user.refreshTokenFamily = refresh.family;
+  user.refreshTokenExpiresAt = refresh.expiresAt;
+  await user.save();
 
   logEvent('login.success', { userId: user._id.toString() });
-  res.status(200).json({ token });
+  res.status(200).json({ token: accessToken, refreshToken: refresh.token });
+};
+
+const refresh = async (req, res) => {
+  const { refreshToken } = req.body || {};
+  if (!refreshToken) {
+    throw new Error('Refresh token is required');
+  }
+
+  const parsedFamily = String(refreshToken).split('.')[0];
+  const user = parsedFamily ? await User.findOne({ refreshTokenFamily: parsedFamily }) : null;
+  const check = inspectPresentedRefresh(user, refreshToken);
+
+  if (!check.ok && check.reason === 'reuse' && user) {
+    Object.assign(user, clearedRefreshState());
+    await user.save();
+    logEvent('refresh.reuse', { userId: user._id.toString() });
+    throw new Error(refreshReuseError());
+  }
+  if (!check.ok || !user) {
+    throw new Error('Invalid or expired refresh token');
+  }
+
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT secret is not configured');
+  }
+
+  const next = issueRefreshToken(Date.now(), check.family);
+  user.refreshTokenHash = next.hash;
+  user.refreshTokenFamily = next.family;
+  user.refreshTokenExpiresAt = next.expiresAt;
+  await user.save();
+
+  logEvent('refresh.rotated', { userId: user._id.toString() });
+  res.status(200).json({ token: signAccessToken(user), refreshToken: next.token });
+};
+
+const logout = async (req, res) => {
+  const user = mongoose.isObjectIdOrHexString(req.user.id) ? await User.findById(req.user.id) : null;
+  if (user) {
+    Object.assign(user, clearedRefreshState());
+    await user.save();
+    logEvent('logout', { userId: user._id.toString() });
+  }
+  res.status(200).json({ ok: true });
 };
 
 const getMe = async (req, res) => {
@@ -122,4 +180,4 @@ const getMe = async (req, res) => {
   });
 };
 
-module.exports = { register, login, getMe };
+module.exports = { register, login, refresh, logout, getMe };

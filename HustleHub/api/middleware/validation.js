@@ -87,6 +87,15 @@ function validateLogin(req, res, next) {
   next();
 }
 
+function validateRefresh(req, res, next) {
+  const { refreshToken } = req.body || {};
+  if (!isNonEmptyString(refreshToken)) {
+    throw new Error('Refresh token is required');
+  }
+  req.body.refreshToken = refreshToken.trim();
+  next();
+}
+
 // Trims the field in place, so the trimmed value is what gets stored.
 function cleanGigText(body, field) {
   const value = body[field];
@@ -186,6 +195,7 @@ function validateBookingStatus(req, res, next) {
 module.exports = {
   validateRegister,
   validateLogin,
+  validateRefresh,
   validateGigCreate,
   validateGigUpdate,
   validateGigId,

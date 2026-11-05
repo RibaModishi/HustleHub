@@ -9,9 +9,10 @@
     "seed": "node scripts/seed-demo.js",
     "test": "newman run ../postman/HustleHub-Part2.postman_collection.json",
     "test:rbac": "newman run ../postman/HustleHub-Part2-RBAC-denials.postman_collection.json",
-    "test:unit": "node --test test-tax-estimate.js test-account-lockout.js test-logger.js test-category-artwork.js",
+    "test:unit": "node --test test-tax-estimate.js test-account-lockout.js test-logger.js test-refresh-tokens.js test-category-artwork.js",
     "test:tax": "node --test test-tax-estimate.js",
     "test:lockout": "node --test test-account-lockout.js",
+    "test:refresh": "node --test test-refresh-tokens.js",
     "test:artwork": "node --test test-category-artwork.js",
     "test:models": "node test-models.js"
   },
