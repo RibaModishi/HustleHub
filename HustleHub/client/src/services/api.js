@@ -2,17 +2,75 @@ import { getGigArtwork } from '../data/gigArtwork';
 
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 const TOKEN_KEY = 'hustlehub.token';
+const REFRESH_KEY = 'hustlehub.refresh';
 
 export function saveToken(token) {
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
   else sessionStorage.removeItem(TOKEN_KEY);
 }
 
+export function saveRefreshToken(token) {
+  if (token) sessionStorage.setItem(REFRESH_KEY, token);
+  else sessionStorage.removeItem(REFRESH_KEY);
+}
+
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);
 }
 
-export async function request(path, { token = getToken(), ...options } = {}) {
+export function getRefreshToken() {
+  return sessionStorage.getItem(REFRESH_KEY);
+}
+
+function clearSession() {
+  saveToken(null);
+  saveRefreshToken(null);
+}
+
+function saveSession({ token, refreshToken }) {
+  saveToken(token);
+  saveRefreshToken(refreshToken);
+}
+
+let refreshInFlight = null;
+
+async function rotateAccessToken() {
+  if (refreshInFlight) return refreshInFlight;
+
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return null;
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.token) return null;
+      saveSession(data);
+      return data.token;
+    } catch {
+      return null;
+    }
+  })();
+
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
+  }
+}
+
+function isAuthPath(path) {
+  return path === '/api/auth/login'
+    || path === '/api/auth/register'
+    || path === '/api/auth/refresh'
+    || path === '/api/auth/logout';
+}
+
+export async function request(path, { token = getToken(), skipRefresh = false, _retried = false, ...options } = {}) {
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -29,8 +87,14 @@ export async function request(path, { token = getToken(), ...options } = {}) {
 
   const data = response.status === 204 ? null : await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 && token && !skipRefresh && !_retried && !isAuthPath(path)) {
+      const nextToken = await rotateAccessToken();
+      if (nextToken) {
+        return request(path, { ...options, token: nextToken, skipRefresh, _retried: true });
+      }
+    }
     if (response.status === 401 && token) {
-      saveToken(null);
+      clearSession();
       window.dispatchEvent(new Event('hustlehub:unauthorized'));
     }
     const error = new Error(data?.error || `Request failed (${response.status})`);
@@ -47,12 +111,12 @@ const post = (path, body, token) => request(path, {
 
 export const authAPI = {
   login: async (credentials) => {
-    const { token } = await post('/api/auth/login', credentials, null);
-    saveToken(token);
+    const data = await post('/api/auth/login', credentials, null);
+    saveSession(data);
     try {
-      return { token, user: await request('/api/auth/me', { token }) };
+      return { token: data.token, user: await request('/api/auth/me', { token: data.token }) };
     } catch (error) {
-      saveToken(null);
+      clearSession();
       throw error;
     }
   },
@@ -61,7 +125,15 @@ export const authAPI = {
     return authAPI.login({ email: details.email, password: details.password });
   },
   me: (token = getToken()) => request('/api/auth/me', { token }),
-  logout: () => saveToken(null),
+  logout: async () => {
+    const token = getToken();
+    try {
+      if (token) await request('/api/auth/logout', { method: 'POST', token, skipRefresh: true });
+    } catch {
+      // Local session is still cleared below.
+    }
+    clearSession();
+  },
 };
 
 export const gigAPI = {
