@@ -1,0 +1,66 @@
+# Runs the whole app: the API (port 4000) and the React client (port 5173).
+#
+#   cd HustleHub
+#   cp .env.example .env        # then fill in MONGO_URI and JWT_SECRET
+#   docker compose up --build --wait
+#
+# Then open http://localhost:5173. Stop it with `docker compose down`.
+#
+# Secrets only come from .env / the shell environment. Neither image contains them.
+# MONGO_URI must point at MongoDB Atlas (or another replica set): bookings use database
+# transactions, which a plain single-node MongoDB does not support.
+
+name: hustlehub
+
+services:
+  api:
+    build:
+      context: ./api
+    image: hustlehub-api:local
+    restart: unless-stopped
+    environment:
+      MONGO_URI: ${MONGO_URI:?Set MONGO_URI in HustleHub/.env (copy .env.example)}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in HustleHub/.env (copy .env.example)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      PORT: "4000"
+      USE_HTTPS: "false"
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+      GRAFANA_LOKI_URL: ${GRAFANA_LOKI_URL:-}
+      GRAFANA_LOKI_USER: ${GRAFANA_LOKI_USER:-}
+      GRAFANA_LOKI_TOKEN: ${GRAFANA_LOKI_TOKEN:-}
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  client:
+    build:
+      context: ./client
+      args:
+        # Baked into the browser bundle at build time, so it must be an address the browser
+        # can reach (the host-mapped API port), not the internal service name.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+    image: hustlehub-client:local
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
