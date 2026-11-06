@@ -2416,7 +2416,9 @@
                   "  pm.test('Title changed, owner unchanged', () => {",
                   "    const gig = pm.response.json();",
                   "    pm.expect(gig.title).to.eql('Moderated by admin');",
-                  "    pm.expect(gig.freelancer).to.eql(pm.collectionVariables.get('ownerId'));",
+                  "  // The API returns the owner as { _id, name }; older responses used the bare id.",
+                  "  const ownerId = typeof gig.freelancer === 'object' ? gig.freelancer._id : gig.freelancer;",
+                  "  pm.expect(String(ownerId)).to.eql(pm.collectionVariables.get('ownerId'));",
                   "  });",
                   "}"
                 ]
