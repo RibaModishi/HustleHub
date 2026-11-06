@@ -1,0 +1,28 @@
+# CI-only override: adds a throwaway single-node MongoDB replica set so the pipeline can start
+# the full stack without Atlas credentials. Used by .github/workflows/ci.yaml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ci.yml up --build --wait
+#
+# The CI job sets MONGO_URI=mongodb://mongo:27017/hustlehub?replicaSet=rs0. Not for real use.
+
+services:
+  mongo:
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      # Initiates the replica set the first time it runs, then reports healthy once it answers.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s
+
+  api:
+    depends_on:
+      mongo:
+        condition: service_healthy
