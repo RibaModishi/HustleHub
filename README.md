@@ -243,7 +243,8 @@ Category artwork mapping and image-load fallbacks are covered by `gigArtwork.tes
 #### Image example of Newman test running:
 Ran the frontend automated tests with Vitest. All three test files passed, with 14 tests passing and zero failures. They check gig artwork data, the GigArtwork component, and the Browse page.
 
-<img width="660" height="306" alt="image" src="https://github.com/user-attachments/assets/71a63bd6-d04a-4d1b-8b33-c5d2eb6b2c9e" />
+<img width="665" height="338" alt="image" src="https://github.com/user-attachments/assets/ace95a67-a7e8-4ead-b9a8-3e59b636d2ce" />
+
 
 
 ### Backend API with Postman and Newman
