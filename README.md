@@ -299,7 +299,7 @@ Category artwork mappings can be checked without a database using `npm run test:
 
 ## Part 3: tax, logging, lockout and Docker
 
-`GET /api/transactions/income` (freelancer JWT) still returns `totalEarned`, `totalRefunded` and `netIncome`. It also returns `estimatedTax`, `takeHome`, `taxRate` and `taxDisclaimer`. The estimate is 18% of `max(0, netIncome)`, rounded to cents. That is an illustrative rate for the marketplace total, not a SARS assessment of a natural person [13].
+`GET /api/transactions/income` (freelancer JWT) returns payment, refund, and net-income totals, plus an estimated tax amount and take-home amount. The estimate applies the South African 2026/2027 individual progressive tax brackets, then subtracts the primary rebate of R17,820 and floors the result at zero [13]. It treats the freelancer’s net booking income in the system as their only taxable income; it does not account for other income, deductions, or age-related rebates. The API currently calculates net income from all recorded transactions, so the tax year identifies the rates used, not a date-filtered income period. This is a planning estimate, not tax advice. [13].
 
 Login, booking, payment, refund, income and error events are written as one JSON line each. Passwords, JWTs and database URIs are redacted before a line is printed or shipped [16]. When `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` and `GRAFANA_LOKI_TOKEN` are set, the same line is POSTed to Grafana Loki with Basic authentication [14], [15], [28]. Labels are `app=hustlehub-api` and `type=<event>`. A Loki failure does not fail the HTTP request.
 
@@ -344,7 +344,7 @@ Unit tests do not need Grafana credentials. Do not put Loki tokens in GitHub Act
 
 [12] VoidZero Inc., "Vite," Vite Documentation. [Online]. Available: https://vite.dev/guide/. [Accessed: 4 Nov. 2026].
 
-[13] South African Revenue Service, "Personal income tax," SARS. [Online]. Available: https://www.sars.gov.za/types-of-tax/personal-income-tax/. [Accessed: 4 Nov. 2026].
+[13] South African Revenue Service, “Rates of Tax for Individuals,” SARS. [Online]. Available: https://www.sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/. [Accessed: 7 Nov. 2026]..
 
 [14] Grafana Labs, "Loki HTTP API," Grafana Loki documentation. [Online]. Available: https://grafana.com/docs/loki/latest/reference/loki-http-api/. [Accessed: 4 Nov. 2026].
 
