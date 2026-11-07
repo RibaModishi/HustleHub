@@ -19,6 +19,7 @@ HustleHub+ is a MERN freelance marketplace for clients and freelancers [1]–[4]
 - [Testing](#testing)
   - [Frontend](#frontend)
   - [Backend API with Postman and Newman](#backend-api-with-postman-and-newman)
+- [CI/CD and DevSecOps](#ci/cd-and-devsecops)
 - [Security notes](#security-notes)
 - [Part 3: tax, logging, lockout and Docker](#part-3-tax-logging-lockout-and-docker)
 - [References](#references)
@@ -147,11 +148,12 @@ Users can create an account or log in to access the application.
 <img width="959" height="413" alt="image" src="https://github.com/user-attachments/assets/914bd38e-81ee-4a9f-9e20-3e01d66e230f" />
 
 
-### Freelancer dashboard
+### Freelancer dashboard with Tax income chart
 
-Freelancers can view their listings and bookings, track income, and manage their gigs.
+The Income dashboard shows booking income, an estimated tax amount, and take-home income. The estimate uses the 2026/2027 tax rates and is for planning only.
 
-<img width="959" height="415" alt="image" src="https://github.com/user-attachments/assets/997adf88-1c70-4fd4-acad-026874e9cdf4" />
+<img width="479" height="398" alt="image" src="https://github.com/user-attachments/assets/66577a01-0c2f-4ee2-877d-36974c9e677d" />
+
 
 
 ### Create and manage a gig
@@ -241,7 +243,8 @@ Category artwork mapping and image-load fallbacks are covered by `gigArtwork.tes
 #### Image example of Newman test running:
 Ran the frontend automated tests with Vitest. All three test files passed, with 14 tests passing and zero failures. They check gig artwork data, the GigArtwork component, and the Browse page.
 
-<img width="660" height="306" alt="image" src="https://github.com/user-attachments/assets/71a63bd6-d04a-4d1b-8b33-c5d2eb6b2c9e" />
+<img width="665" height="338" alt="image" src="https://github.com/user-attachments/assets/ace95a67-a7e8-4ead-b9a8-3e59b636d2ce" />
+
 
 
 ### Backend API with Postman and Newman
@@ -284,22 +287,32 @@ Mongoose model validation checks can be run with `npm run test:models`; they cre
 
 Category artwork mappings can be checked without a database using `npm run test:artwork`.
 
+## CI/CD and DevSecOps
+
+The GitHub Actions workflow runs on every push and pull request. It installs dependencies, runs the API unit tests on Node.js 20 and 24, runs the frontend tests and production build, performs static analysis and production dependency checks, then builds and health-checks the Docker Compose stack. The stack job also runs both Newman collections. A failing test, build, scan, health check, or Newman assertion fails its workflow job [29].
+
+Static analysis uses Semgrep to check JavaScript, Express, security rules, Docker files, Compose files, and the workflow configuration. The latest documented run reports zero findings after the API container was changed to run as the unprivileged `node` user. A reviewed workflow finding and the scan limitations are documented in [CI/CD and DevSecOps details](HustleHub/docs/ci-cd.md) .
+
+The dependency check uses `npm audit` and fails for high or critical vulnerabilities in production dependencies. The latest documented run reports none; findings in test-only tools are described in the CI/CD notes [30].
+
+The documented GitHub Actions run completed the API and frontend checks, Semgrep and dependency scans, Docker Compose health checks, and both Newman collections successfully: [View the CI run](https://github.com/EMGPRS/insy7314-2026-insy7314-poe-classroom-maluleke-khensani/actions/runs/42183775088). Detailed pipeline configuration, scan decisions, limitations, and results are in [CI/CD and DevSecOps details](HustleHub/docs/ci-cd.md) [31], [32].
 
 ## Security notes
 
-- Passwords are stored as bcrypt hashes; login errors do not reveal whether an email exists [6], [23].
-- JWTs expire after the configured duration and are kept in browser session storage. They are sent only as Bearer headers and cleared on sign-out [7], [8], [24].
-- Validation accepts plain strings/numbers for relevant inputs, trims text, caps lengths, checks ObjectId values, and whitelists editable gig fields. The API does not render user text as HTML.
-- `verifyToken`, database-backed role checks, and reusable ownership rules protect sensitive actions and records.
-- Booking/payment creation and cancellation/refund creation use database transactions so related records stay consistent [21].
-- Helmet applies a restrictive CSP to the JSON API, along with anti-framing, referrer, and content-type headers [9], [10]. Rate limits cover the API generally and apply stricter thresholds to login, registration, and booking endpoints [11].
-- Five failed passwords on one account return HTTP 429 and lock that account for 15 minutes [17], [18].
-- Secrets and certificates are environment/local files and must not be committed [20]. HTTPS certificates created by `npm run certs` are self-signed development certificates, not production certificates.
-- CORS allows only the configured client origin [22].
+- Passwords are stored as bcrypt hashes. Login errors do not reveal whether an email exists [6], [23].
+- JWTs expire and are sent as Bearer tokens. Access and refresh tokens are kept in session storage; refresh tokens are hashed, rotated, and checked for reuse [7], [8].
+- Input validation checks types, limits and allowed fields. This helps prevent NoSQL injection through user input [37].
+- React displays user text as text, not raw HTML, which helps reduce XSS risk [38].
+- The API checks roles and record ownership before allowing protected actions.
+- Bookings and their payment records, and cancellations and their refunds, use database transactions [21].
+- Helmet sets a restrictive CSP and security headers on the API. Rate limits cover general API use, login, registration and booking [9]–[11].
+- Five failed passwords lock an account for 15 minutes [17], [18].
+- CORS only allows the configured client origin [22].
+- Secrets and certificates belong in local environment files. Never commit them [20]. The generated HTTPS certificates are for development only.
 
 ## Part 3: tax, logging, lockout and Docker
 
-`GET /api/transactions/income` (freelancer JWT) still returns `totalEarned`, `totalRefunded` and `netIncome`. It also returns `estimatedTax`, `takeHome`, `taxRate` and `taxDisclaimer`. The estimate is 18% of `max(0, netIncome)`, rounded to cents. That is an illustrative rate for the marketplace total, not a SARS assessment of a natural person [13].
+`GET /api/transactions/income` (freelancer JWT) returns payment, refund, and net-income totals, plus an estimated tax amount and take-home amount. The estimate applies the South African 2026/2027 individual progressive tax brackets, then subtracts the primary rebate of R17,820 and floors the result at zero [13]. It treats the freelancer’s net booking income in the system as their only taxable income; it does not account for other income, deductions, or age-related rebates. The API currently calculates net income from all recorded transactions, so the tax year identifies the rates used, not a date-filtered income period. This is a planning estimate, not tax advice. [13].
 
 Login, booking, payment, refund, income and error events are written as one JSON line each. Passwords, JWTs and database URIs are redacted before a line is printed or shipped [16]. When `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` and `GRAFANA_LOKI_TOKEN` are set, the same line is POSTed to Grafana Loki with Basic authentication [14], [15], [28]. Labels are `app=hustlehub-api` and `type=<event>`. A Loki failure does not fail the HTTP request.
 
@@ -344,7 +357,7 @@ Unit tests do not need Grafana credentials. Do not put Loki tokens in GitHub Act
 
 [12] VoidZero Inc., "Vite," Vite Documentation. [Online]. Available: https://vite.dev/guide/. [Accessed: 4 Nov. 2026].
 
-[13] South African Revenue Service, "Personal income tax," SARS. [Online]. Available: https://www.sars.gov.za/types-of-tax/personal-income-tax/. [Accessed: 4 Nov. 2026].
+[13] South African Revenue Service, “Rates of Tax for Individuals,” SARS. [Online]. Available: https://www.sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/. [Accessed: 7 Nov. 2026]..
 
 [14] Grafana Labs, "Loki HTTP API," Grafana Loki documentation. [Online]. Available: https://grafana.com/docs/loki/latest/reference/loki-http-api/. [Accessed: 4 Nov. 2026].
 
@@ -375,3 +388,11 @@ Unit tests do not need Grafana credentials. Do not put Loki tokens in GitHub Act
 [27] Unsplash, "Unsplash License," Unsplash. [Online]. Available: https://unsplash.com/license. [Accessed: 4 Nov. 2026].
 
 [28] J. Reschke, "The 'Basic' HTTP Authentication Scheme," RFC 7617, IETF, Sept. 2015. [Online]. Available: https://www.rfc-editor.org/rfc/rfc7617. [Accessed: 4 Nov. 2026].
+
+[29] GitHub, "Workflow syntax for GitHub Actions," GitHub Docs. [Online]. Available: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax. [Accessed: 6 Nov. 2026].
+
+[30] OWASP Top 10 Team, "A06 Vulnerable and Outdated Components," OWASP Top 10:2021. [Online]. Available: https://top10.owasp.org/2021/A06_2021-Vulnerable_and_Outdated_Components. [Accessed: 6 Nov. 2026].
+
+[31] Docker, Inc., "Docker Compose," Docker Docs. [Online]. Available: https://docs.docker.com/compose/. [Accessed: 6 Nov. 2026].
+
+[32] Docker, Inc., "Control startup and shutdown order in Compose," Docker Docs. [Online]. Available: https://docs.docker.com/compose/how-tos/startup-order/. [Accessed: 6 Nov. 2026].
