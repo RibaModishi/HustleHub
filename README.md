@@ -148,11 +148,12 @@ Users can create an account or log in to access the application.
 <img width="959" height="413" alt="image" src="https://github.com/user-attachments/assets/914bd38e-81ee-4a9f-9e20-3e01d66e230f" />
 
 
-### Freelancer dashboard
+### Freelancer dashboard with Tax income chart
 
-Freelancers can view their listings and bookings, track income, and manage their gigs.
+The Income dashboard shows booking income, an estimated tax amount, and take-home income. The estimate uses the 2026/2027 tax rates and is for planning only.
 
-<img width="959" height="415" alt="image" src="https://github.com/user-attachments/assets/997adf88-1c70-4fd4-acad-026874e9cdf4" />
+<img width="479" height="398" alt="image" src="https://github.com/user-attachments/assets/66577a01-0c2f-4ee2-877d-36974c9e677d" />
+
 
 
 ### Create and manage a gig
