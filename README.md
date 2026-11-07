@@ -19,6 +19,7 @@ HustleHub+ is a MERN freelance marketplace for clients and freelancers [1]–[4]
 - [Testing](#testing)
   - [Frontend](#frontend)
   - [Backend API with Postman and Newman](#backend-api-with-postman-and-newman)
+- [CI/CD and DevSecOps](#ci/cd-and-devsecops)
 - [Security notes](#security-notes)
 - [Part 3: tax, logging, lockout and Docker](#part-3-tax-logging-lockout-and-docker)
 - [References](#references)
@@ -284,6 +285,15 @@ Mongoose model validation checks can be run with `npm run test:models`; they cre
 
 Category artwork mappings can be checked without a database using `npm run test:artwork`.
 
+## CI/CD and DevSecOps
+
+The GitHub Actions workflow runs on every push and pull request. It installs dependencies, runs the API unit tests on Node.js 20 and 24, runs the frontend tests and production build, performs static analysis and production dependency checks, then builds and health-checks the Docker Compose stack. The stack job also runs both Newman collections. A failing test, build, scan, health check, or Newman assertion fails its workflow job [29].
+
+Static analysis uses Semgrep to check JavaScript, Express, security rules, Docker files, Compose files, and the workflow configuration. The latest documented run reports zero findings after the API container was changed to run as the unprivileged `node` user. A reviewed workflow finding and the scan limitations are documented in [CI/CD and DevSecOps details](HustleHub/docs/ci-cd.md) .
+
+The dependency check uses `npm audit` and fails for high or critical vulnerabilities in production dependencies. The latest documented run reports none; findings in test-only tools are described in the CI/CD notes [30].
+
+The documented GitHub Actions run completed the API and frontend checks, Semgrep and dependency scans, Docker Compose health checks, and both Newman collections successfully: [View the CI run](https://github.com/EMGPRS/insy7314-2026-insy7314-poe-classroom-maluleke-khensani/actions/runs/42183775088). Detailed pipeline configuration, scan decisions, limitations, and results are in [CI/CD and DevSecOps details](HustleHub/docs/ci-cd.md) [31], [32].
 
 ## Security notes
 
@@ -375,3 +385,11 @@ Unit tests do not need Grafana credentials. Do not put Loki tokens in GitHub Act
 [27] Unsplash, "Unsplash License," Unsplash. [Online]. Available: https://unsplash.com/license. [Accessed: 4 Nov. 2026].
 
 [28] J. Reschke, "The 'Basic' HTTP Authentication Scheme," RFC 7617, IETF, Sept. 2015. [Online]. Available: https://www.rfc-editor.org/rfc/rfc7617. [Accessed: 4 Nov. 2026].
+
+[29] GitHub, "Workflow syntax for GitHub Actions," GitHub Docs. [Online]. Available: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax. [Accessed: 6 Nov. 2026].
+
+[30] OWASP Top 10 Team, "A06 Vulnerable and Outdated Components," OWASP Top 10:2021. [Online]. Available: https://top10.owasp.org/2021/A06_2021-Vulnerable_and_Outdated_Components. [Accessed: 6 Nov. 2026].
+
+[31] Docker, Inc., "Docker Compose," Docker Docs. [Online]. Available: https://docs.docker.com/compose/. [Accessed: 6 Nov. 2026].
+
+[32] Docker, Inc., "Control startup and shutdown order in Compose," Docker Docs. [Online]. Available: https://docs.docker.com/compose/how-tos/startup-order/. [Accessed: 6 Nov. 2026].
