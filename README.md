@@ -297,15 +297,16 @@ The documented GitHub Actions run completed the API and frontend checks, Semgrep
 
 ## Security notes
 
-- Passwords are stored as bcrypt hashes; login errors do not reveal whether an email exists [6], [23].
-- JWTs expire after the configured duration and are kept in browser session storage. They are sent only as Bearer headers and cleared on sign-out [7], [8], [24].
-- Validation accepts plain strings/numbers for relevant inputs, trims text, caps lengths, checks ObjectId values, and whitelists editable gig fields. The API does not render user text as HTML.
-- `verifyToken`, database-backed role checks, and reusable ownership rules protect sensitive actions and records.
-- Booking/payment creation and cancellation/refund creation use database transactions so related records stay consistent [21].
-- Helmet applies a restrictive CSP to the JSON API, along with anti-framing, referrer, and content-type headers [9], [10]. Rate limits cover the API generally and apply stricter thresholds to login, registration, and booking endpoints [11].
-- Five failed passwords on one account return HTTP 429 and lock that account for 15 minutes [17], [18].
-- Secrets and certificates are environment/local files and must not be committed [20]. HTTPS certificates created by `npm run certs` are self-signed development certificates, not production certificates.
-- CORS allows only the configured client origin [22].
+- Passwords are stored as bcrypt hashes. Login errors do not reveal whether an email exists [6], [23].
+- JWTs expire and are sent as Bearer tokens. Access and refresh tokens are kept in session storage; refresh tokens are hashed, rotated, and checked for reuse [7], [8].
+- Input validation checks types, limits and allowed fields. This helps prevent NoSQL injection through user input [37].
+- React displays user text as text, not raw HTML, which helps reduce XSS risk [38].
+- The API checks roles and record ownership before allowing protected actions.
+- Bookings and their payment records, and cancellations and their refunds, use database transactions [21].
+- Helmet sets a restrictive CSP and security headers on the API. Rate limits cover general API use, login, registration and booking [9]–[11].
+- Five failed passwords lock an account for 15 minutes [17], [18].
+- CORS only allows the configured client origin [22].
+- Secrets and certificates belong in local environment files. Never commit them [20]. The generated HTTPS certificates are for development only.
 
 ## Part 3: tax, logging, lockout and Docker
 
