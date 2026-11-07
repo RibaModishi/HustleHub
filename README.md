@@ -20,7 +20,7 @@ HustleHub+ is a MERN freelance marketplace for clients and freelancers [1]–[4]
   - [Frontend](#frontend)
   - [Backend API with Postman and Newman](#backend-api-with-postman-and-newman)
 - [CI/CD and DevSecOps](#ci/cd-and-devsecops)
-- [Security notes](#security-notes)
+- [Final security review](#final-security-review)
 - [Part 3: tax, logging, lockout and Docker](#part-3-tax-logging-lockout-and-docker)
 - [References](#references)
 
@@ -297,18 +297,15 @@ The dependency check uses `npm audit` and fails for high or critical vulnerabili
 
 The documented GitHub Actions run completed the API and frontend checks, Semgrep and dependency scans, Docker Compose health checks, and both Newman collections successfully: [View the CI run](https://github.com/EMGPRS/insy7314-2026-insy7314-poe-classroom-maluleke-khensani/actions/runs/42183775088). Detailed pipeline configuration, scan decisions, limitations, and results are in [CI/CD and DevSecOps details](HustleHub/docs/ci-cd.md) [31], [32].
 
-## Security notes
+### Final security review
 
-- Passwords are stored as bcrypt hashes. Login errors do not reveal whether an email exists [6], [23].
-- JWTs expire and are sent as Bearer tokens. Access and refresh tokens are kept in session storage; refresh tokens are hashed, rotated, and checked for reuse [7], [8].
-- Input validation checks types, limits and allowed fields. This helps prevent NoSQL injection through user input [37].
-- React displays user text as text, not raw HTML, which helps reduce XSS risk [38].
-- The API checks roles and record ownership before allowing protected actions.
-- Bookings and their payment records, and cancellations and their refunds, use database transactions [21].
-- Helmet sets a restrictive CSP and security headers on the API. Rate limits cover general API use, login, registration and booking [9]–[11].
-- Five failed passwords lock an account for 15 minutes [17], [18].
-- CORS only allows the configured client origin [22].
-- Secrets and certificates belong in local environment files. Never commit them [20]. The generated HTTPS certificates are for development only.
+| Threat | Protection in HustleHub | Limitation |
+|---|---|---|
+| Injection | Validation checks input types, lengths and IDs; gig updates accept only approved fields. Database query fields are set by the API [37]. | Protection depends on these validators and field allowlists being applied to new endpoints too. |
+| XSS | React displays user text as text, rather than inserting it as raw HTML. The API also sets a restrictive CSP [10], [38]. | The frontend served by Nginx does not set its own CSP. |
+| Authentication weaknesses | Passwords are bcrypt-hashed. The API uses expiring JWTs, refresh-token rotation and reuse detection, generic login errors, and account lockout [7], [17], [23]. | Tokens are stored in `sessionStorage`, so scripts running in the page could access them. |
+| Access control | The API checks roles from the database and checks ownership of gigs, bookings and transactions on protected requests [39]. | Hiding buttons in the frontend is not an access-control measure; the API checks enforce permissions. |
+| Other protections | Rate limits, restricted CORS, Helmet headers, database transactions, and redaction of secrets in logs add protection [9], [11], [21]. | The project is an academic demonstration and has not had a professional penetration test. |
 
 ## Part 3: tax, logging, lockout and Docker
 
