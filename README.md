@@ -24,7 +24,7 @@ HustleHub+ is a MERN freelance marketplace for clients and freelancers [1]–[4]
 - [References](#references)
 
 ## Video Demo
-[Watch the HustleHub+ demonstration video](https://www.youtube.com/watch?v=lKeUEDBZFq4)
+[Watch the HustleHub+ demonstration video](https://www.youtube.com/watch?v=f3gNGkbvYbU)
 
 ## Features
 
@@ -192,7 +192,8 @@ Freelancers can review income recorded from bookings associated with their gigs,
 
 The chart compares recorded net marketplace income, estimated tax and estimated take-home income. This screenshot shows R20,000 of recorded income and R0 estimated tax because the demo assumes this is the freelancer's only taxable income and it is below the 2026/2027 under-65 threshold after the primary rebate.
 
-![Freelancer income and tax estimate dashboard](HustleHub/docs/screenshots/freelancer-tax-dashboard.png)
+<img width="1642" height="762" alt="image" src="https://github.com/user-attachments/assets/76fc7ada-88f6-483f-8482-671168ac32d8" />
+
 
 ## API summary
 
