@@ -19,8 +19,7 @@ HustleHub+ is a MERN freelance marketplace for clients and freelancers [1]–[4]
 - [Testing](#testing)
   - [Frontend](#frontend)
   - [Backend API with Postman and Newman](#backend-api-with-postman-and-newman)
-- [CI/CD and DevSecOps](#ci/cd-and-devsecops)
-- [Final security review](#final-security-review)
+- [Security notes](#security-notes)
 - [Part 3: tax, logging, lockout and Docker](#part-3-tax-logging-lockout-and-docker)
 - [References](#references)
 
@@ -127,7 +126,7 @@ The Vite client is at `http://localhost:5173`. `VITE_API_URL` defaults to `http:
 
 ## Application Screenshots
 
-The screenshots below show the main HustleHub+ user flows for Part 2.
+The screenshots below show the main HustleHub+ user flows for Final POE.
 
 ###  Launch Page
 All type of users are able to see the launch page
@@ -148,12 +147,11 @@ Users can create an account or log in to access the application.
 <img width="959" height="413" alt="image" src="https://github.com/user-attachments/assets/914bd38e-81ee-4a9f-9e20-3e01d66e230f" />
 
 
-### Freelancer dashboard with Tax income chart
+### Freelancer dashboard 
 
-The Income dashboard shows booking income, an estimated tax amount, and take-home income. The estimate uses the 2026/2027 tax rates and is for planning only.
+Freelancers can view their listings and bookings, track income, and manage their gigs.
 
 <img width="479" height="398" alt="image" src="https://github.com/user-attachments/assets/66577a01-0c2f-4ee2-877d-36974c9e677d" />
-
 
 
 ### Create and manage a gig
@@ -186,10 +184,15 @@ Clients and freelancers can view their related bookings. Each booking creates an
 
 ### Freelancer income
 
-Freelancers can review income recorded from bookings associated with their gigs.
+Freelancers can review income recorded from bookings associated with their gigs, alongside an estimated tax amount and take-home income.
 
 <img width="921" height="404" alt="image" src="https://github.com/user-attachments/assets/c8bc8e54-bfa3-424c-a0e0-0987d654a93c" />
 
+### Freelancer tax estimate
+
+The chart compares recorded net marketplace income, estimated tax and estimated take-home income. This screenshot shows R20,000 of recorded income and R0 estimated tax because the demo assumes this is the freelancer's only taxable income and it is below the 2026/2027 under-65 threshold after the primary rebate.
+
+![Freelancer income and tax estimate dashboard](HustleHub/docs/screenshots/freelancer-tax-dashboard.png)
 
 ## API summary
 
@@ -236,15 +239,14 @@ npm test
 npm run build
 ```
 
-The Vitest suite checks that marketplace listings render and that search filters listings.
+The Vitest suite checks that marketplace listings render and that search filters listings. It also checks the tax chart and the freelancer dashboard interaction: opening the Income tab and displaying the returned income, tax estimate and take-home values. The API unit suite includes tests for the tax calculation.
 
 Category artwork mapping and image-load fallbacks are covered by `gigArtwork.test.js` and `GigArtwork.test.jsx`.
 
-#### Image example of Newman test running:
-Ran the frontend automated tests with Vitest. All three test files passed, with 14 tests passing and zero failures. They check gig artwork data, the GigArtwork component, and the Browse page.
+#### Frontend test evidence
+This screenshot is an earlier Vitest run with three test files and 14 tests passing. The current Part 3 suite also includes tax chart and freelancer dashboard coverage. Run `npm test` in `HustleHub/client` and capture its current result for the submitted version.
 
 <img width="665" height="338" alt="image" src="https://github.com/user-attachments/assets/ace95a67-a7e8-4ead-b9a8-3e59b636d2ce" />
-
 
 
 ### Backend API with Postman and Newman
@@ -287,7 +289,26 @@ Mongoose model validation checks can be run with `npm run test:models`; they cre
 
 Category artwork mappings can be checked without a database using `npm run test:artwork`.
 
-## CI/CD and DevSecOps
+
+## Security notes
+
+- Passwords are stored as bcrypt hashes; login errors do not reveal whether an email exists [6], [23].
+- JWTs expire after the configured duration and are kept in browser session storage. They are sent only as Bearer headers and cleared on sign-out [7], [8], [24].
+- Validation accepts plain strings/numbers for relevant inputs, trims text, caps lengths, checks ObjectId values, and whitelists editable gig fields. The API does not render user text as HTML.
+- `verifyToken`, database-backed role checks, and reusable ownership rules protect sensitive actions and records.
+- Booking/payment creation and cancellation/refund creation use database transactions so related records stay consistent [21].
+- Helmet applies a restrictive CSP to the JSON API, along with anti-framing, referrer, and content-type headers [9], [10]. Rate limits cover the API generally and apply stricter thresholds to login, registration, and booking endpoints [11].
+- Five failed passwords on one account return HTTP 429 and lock that account for 15 minutes [17], [18].
+- Secrets and certificates are environment/local files and must not be committed [20]. HTTPS certificates created by `npm run certs` are self-signed development certificates, not production certificates.
+- CORS allows only the configured client origin [22].
+
+## Part 3: tax, CI/CD, static analysis, logging and Docker
+
+### Income and tax estimate
+
+`GET /api/transactions/income` (freelancer JWT) returns payment, refund and net income totals, plus the tax-year basis, estimated tax, take-home amount, tax threshold and disclaimer. The estimate uses the SARS 2026/2027 individual statutory brackets and subtracts the R17,820 primary rebate. For an under-65 person, the displayed R99,000 threshold is the point below which this simplified estimate produces R0 tax. The app treats recorded marketplace net booking income as the person's only taxable income; it does not include other income, deductions or age-related rebates. It is an approximate demonstration, not tax advice. The income endpoint currently totals all recorded transactions rather than filtering them to a tax year, so users should not treat it as a full annual tax calculation [13].
+
+## CI/CD and static analysis 
 
 The GitHub Actions workflow runs on every push and pull request. It installs dependencies, runs the API unit tests on Node.js 20 and 24, runs the frontend tests and production build, performs static analysis and production dependency checks, then builds and health-checks the Docker Compose stack. The stack job also runs both Newman collections. A failing test, build, scan, health check, or Newman assertion fails its workflow job [29].
 
@@ -297,19 +318,22 @@ The dependency check uses `npm audit` and fails for high or critical vulnerabili
 
 The documented GitHub Actions run completed the API and frontend checks, Semgrep and dependency scans, Docker Compose health checks, and both Newman collections successfully: [View the CI run](https://github.com/EMGPRS/insy7314-2026-insy7314-poe-classroom-maluleke-khensani/actions/runs/42183775088). Detailed pipeline configuration, scan decisions, limitations, and results are in [CI/CD and DevSecOps details](HustleHub/docs/ci-cd.md) [31], [32].
 
-### Final security review
 
-| Threat | Protection in HustleHub | Limitation |
+### Docker and Compose
+
+The API and React client each have a Dockerfile at `HustleHub/api/Dockerfile` and `HustleHub/client/Dockerfile`. `HustleHub/docker-compose.yml` orchestrates the API and client; Compose configuration and a CI-only MongoDB replica set are described in the CI/CD report.
+
+### Security review summary
+
+| Threat | Protection in this project | Limitation |
 |---|---|---|
-| Injection | Validation checks input types, lengths and IDs; gig updates accept only approved fields. Database query fields are set by the API [37]. | Protection depends on these validators and field allowlists being applied to new endpoints too. |
-| XSS | React displays user text as text, rather than inserting it as raw HTML. The API also sets a restrictive CSP [10], [38]. | The frontend served by Nginx does not set its own CSP. |
-| Authentication weaknesses | Passwords are bcrypt-hashed. The API uses expiring JWTs, refresh-token rotation and reuse detection, generic login errors, and account lockout [7], [17], [23]. | Tokens are stored in `sessionStorage`, so scripts running in the page could access them. |
-| Access control | The API checks roles from the database and checks ownership of gigs, bookings and transactions on protected requests [39]. | Hiding buttons in the frontend is not an access-control measure; the API checks enforce permissions. |
-| Other protections | Rate limits, restricted CORS, Helmet headers, database transactions, and redaction of secrets in logs add protection [9], [11], [21]. | The project is an academic demonstration and has not had a professional penetration test. |
+| Injection | API validation checks types, lengths and IDs, and gig updates allow only approved fields. | Validation must also be applied to any new routes and fields. |
+| Cross-site scripting (XSS) | React renders user-provided values as text; the API uses Helmet security headers and a restrictive CSP. | The client served by nginx does not currently send its own CSP header. |
+| Authentication weaknesses | Passwords use bcrypt; login errors are generic; access tokens expire; refresh tokens are rotated; repeated failed logins trigger account lockout. | Browser session storage can be read by a script running on the same origin, so preventing XSS remains important. |
+| Broken access control | Protected API routes require JWT authentication, database-backed role checks and ownership checks. | Frontend controls are for usability; the API remains the security boundary and must enforce every authorization check. |
 
-## Part 3: tax, logging, lockout and Docker
+Other controls include rate limits, restricted CORS, secret redaction in logs, Helmet headers and database transactions for related booking/payment records. This review describes the implemented controls and known limits; it does not guarantee that the application is vulnerability-free.
 
-`GET /api/transactions/income` (freelancer JWT) returns payment, refund, and net-income totals, plus an estimated tax amount and take-home amount. The estimate applies the South African 2026/2027 individual progressive tax brackets, then subtracts the primary rebate of R17,820 and floors the result at zero [13]. It treats the freelancer’s net booking income in the system as their only taxable income; it does not account for other income, deductions, or age-related rebates. The API currently calculates net income from all recorded transactions, so the tax year identifies the rates used, not a date-filtered income period. This is a planning estimate, not tax advice. [13].
 
 Login, booking, payment, refund, income and error events are written as one JSON line each. Passwords, JWTs and database URIs are redacted before a line is printed or shipped [16]. When `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` and `GRAFANA_LOKI_TOKEN` are set, the same line is POSTed to Grafana Loki with Basic authentication [14], [15], [28]. Labels are `app=hustlehub-api` and `type=<event>`. A Loki failure does not fail the HTTP request.
 
